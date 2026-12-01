@@ -1,5 +1,6 @@
 """Test attribute selectors."""
 from .. import util
+import soupsieve as sv
 
 
 class TestAttribute(util.TestCase):
@@ -50,3 +51,71 @@ class TestAttribute(util.TestCase):
             ["div", "0", "1", "2", "3", "pre", "4", "6"],
             flags=util.HTML5
         )
+
+    def test_bad_attribute_unclused(self):
+        """Test bad attribute fails for syntax error, not timeout error."""
+
+        import platform
+
+        if platform.system() == 'Windows':
+            with self.assertRaises(sv.SelectorSyntaxError):
+                sv.compile('[a="' + ('x' * 300))
+        else:
+            import signal
+
+            def timeout_handler(signum, frame):
+                raise TimeoutError
+
+            signal.signal(signal.SIGALRM, timeout_handler)
+            signal.alarm(3)
+
+            passed = False
+            try:
+                with self.assertRaises(sv.SelectorSyntaxError):
+                    sv.compile('[a="' + ('x' * 300))
+                passed = True
+            except TimeoutError:
+                pass
+            finally:
+                signal.alarm(0)
+            self.assertTrue(passed)
+
+    def test_bad_value_unclosed_variants(self):
+        """Test other unclosed quoted values fail for syntax error, not timeout error."""
+
+        import platform
+
+        patterns = [
+            # Single quoted attribute value
+            "[a='" + ('x' * 300),
+            # Escaped form feeds and carriage returns (each could be consumed as an escaped character or newline)
+            '[a="' + ('\\\f' * 100),
+            "[a='" + ('\\\r' * 100),
+            # Quoted values in pseudo-classes use the same value pattern
+            ':-soup-contains("' + ('x' * 300),
+            ":lang('" + ('x' * 300)
+        ]
+
+        for pattern in patterns:
+            if platform.system() == 'Windows':
+                with self.assertRaises(sv.SelectorSyntaxError):
+                    sv.compile(pattern)
+            else:
+                import signal
+
+                def timeout_handler(signum, frame):
+                    raise TimeoutError
+
+                signal.signal(signal.SIGALRM, timeout_handler)
+                signal.alarm(3)
+
+                passed = False
+                try:
+                    with self.assertRaises(sv.SelectorSyntaxError):
+                        sv.compile(pattern)
+                    passed = True
+                except TimeoutError:
+                    pass
+                finally:
+                    signal.alarm(0)
+                self.assertTrue(passed, repr(pattern[:20]))
